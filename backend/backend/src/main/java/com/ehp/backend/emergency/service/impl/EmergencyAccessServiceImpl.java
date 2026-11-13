@@ -6,6 +6,7 @@ import com.ehp.backend.emergency.dto.EmergencyQrResponse;
 import com.ehp.backend.emergency.entity.EmergencyAccessToken;
 import com.ehp.backend.emergency.repository.EmergencyAccessTokenRepository;
 import com.ehp.backend.emergency.service.EmergencyAccessService;
+import com.ehp.backend.emergency.util.EmergencyTokenHasher;
 import com.ehp.backend.emergency.util.EmergencyTokenGenerator;
 import com.ehp.backend.patient.entity.PatientHealthProfile;
 import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
@@ -59,19 +60,20 @@ public class EmergencyAccessServiceImpl
                         .orElse(null);
 
         String token = EmergencyTokenGenerator.generateToken();
+        String tokenHash = EmergencyTokenHasher.hashToken(token);
 
         if (accessToken == null) {
 
             accessToken = EmergencyAccessToken.builder()
                     .user(user)
-                    .token(token)
+                    .tokenHash(tokenHash)
                     .active(true)
                     .expiresAt(LocalDateTime.now().plusDays(30))
                     .build();
 
         } else {
 
-            accessToken.setToken(token);
+            accessToken.setTokenHash(tokenHash);
             accessToken.setActive(true);
             accessToken.setExpiresAt(LocalDateTime.now().plusDays(30));
         }
@@ -116,18 +118,7 @@ public class EmergencyAccessServiceImpl
     @Transactional
     public EmergencyQrResponse getEmergencyAccess(String token) {
 
-        EmergencyAccessToken accessToken =
-                tokenRepository
-                        .findByTokenAndActiveTrueAndExpiresAtAfter(
-                                token,
-                                LocalDateTime.now()
-                        )
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.UNAUTHORIZED,
-                                        "Invalid or expired emergency access token."
-                                )
-                        );
+        EmergencyAccessToken accessToken = findValidAccessToken(token);
         User user = accessToken.getUser();
 
         PatientHealthProfile profile =
@@ -145,7 +136,6 @@ public class EmergencyAccessServiceImpl
                         .user(user)
                         .accessType("PASSPORT_VIEWED")
                         .success(true)
-                        .token(token)
                         .build();
 
         emergencyAccessLogRepository.save(accessLog);
@@ -154,7 +144,7 @@ public class EmergencyAccessServiceImpl
                 .message(
                         "Emergency Health Passport accessed successfully"
                 )
-                .accessToken(accessToken.getToken())
+                .accessToken(token)
                 .accessUrl(
                         baseUrl + "/api/v1/emergency/access/" + token
                 )
@@ -187,18 +177,7 @@ public class EmergencyAccessServiceImpl
             String token
     ) {
 
-        EmergencyAccessToken accessToken =
-                tokenRepository
-                        .findByTokenAndActiveTrueAndExpiresAtAfter(
-                                token,
-                                LocalDateTime.now()
-                        )
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.UNAUTHORIZED,
-                                        "Invalid or expired emergency access token."
-                                )
-                        );
+        EmergencyAccessToken accessToken = findValidAccessToken(token);
 
         User user = accessToken.getUser();
 
@@ -207,6 +186,29 @@ public class EmergencyAccessServiceImpl
                         user.getEmail()
                 );
     }
+
+    private EmergencyAccessToken findValidAccessToken(String token) {
+        LocalDateTime now = LocalDateTime.now();
+
+        return tokenRepository
+                .findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                        EmergencyTokenHasher.hashToken(token),
+                        now
+                )
+                // Keep existing plaintext QR tokens usable during migration.
+                .or(() -> tokenRepository
+                        .findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                                token,
+                                now
+                        ))
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED,
+                                "Invalid or expired emergency access token."
+                        )
+                );
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<EmergencyAccessLogResponse> getAccessHistory(

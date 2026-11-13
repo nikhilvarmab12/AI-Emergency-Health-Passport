@@ -7,6 +7,7 @@ import com.ehp.backend.emergency.entity.EmergencyAccessLog;
 import com.ehp.backend.emergency.entity.EmergencyAccessToken;
 import com.ehp.backend.emergency.repository.EmergencyAccessLogRepository;
 import com.ehp.backend.emergency.repository.EmergencyAccessTokenRepository;
+import com.ehp.backend.emergency.util.EmergencyTokenHasher;
 import com.ehp.backend.patient.entity.PatientHealthProfile;
 import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
 import com.ehp.backend.user.entity.User;
@@ -23,12 +24,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -112,7 +113,9 @@ class EmergencyAccessServiceImplTest {
 
         assertTrue(savedToken.getActive());
         assertSame(user, savedToken.getUser());
-        assertEquals(response.getAccessToken(), savedToken.getToken());
+        assertEquals(EmergencyTokenHasher.hashToken(response.getAccessToken()),
+                savedToken.getTokenHash());
+        assertFalse(response.getAccessToken().equals(savedToken.getTokenHash()));
         assertTrue(savedToken.getExpiresAt().isAfter(
                 beforeGeneration.plusDays(30).minusSeconds(1)));
         assertTrue(savedToken.getExpiresAt().isBefore(
@@ -131,7 +134,7 @@ class EmergencyAccessServiceImplTest {
         EmergencyAccessToken existingToken = EmergencyAccessToken.builder()
                 .id(9L)
                 .user(user)
-                .token("old-token")
+                .tokenHash(EmergencyTokenHasher.hashToken("old-token"))
                 .active(false)
                 .expiresAt(LocalDateTime.now().minusDays(1))
                 .build();
@@ -142,8 +145,10 @@ class EmergencyAccessServiceImplTest {
 
         verify(tokenRepository).save(existingToken);
         assertTrue(existingToken.getActive());
-        assertEquals(response.getAccessToken(), existingToken.getToken());
-        assertFalse("old-token".equals(existingToken.getToken()));
+        assertEquals(EmergencyTokenHasher.hashToken(response.getAccessToken()),
+                existingToken.getTokenHash());
+        assertFalse(EmergencyTokenHasher.hashToken(response.getAccessToken())
+                .equals(EmergencyTokenHasher.hashToken("old-token")));
         assertTrue(existingToken.getExpiresAt().isAfter(LocalDateTime.now()));
     }
 
@@ -153,7 +158,7 @@ class EmergencyAccessServiceImplTest {
         EmergencyAccessToken existingToken = EmergencyAccessToken.builder()
                 .id(9L)
                 .user(user)
-                .token(TOKEN)
+                .tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
                 .active(true)
                 .expiresAt(LocalDateTime.now().plusDays(1))
                 .build();
@@ -191,12 +196,13 @@ class EmergencyAccessServiceImplTest {
         EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
                 .id(9L)
                 .user(user)
-                .token(TOKEN)
+                .tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
                 .active(true)
                 .expiresAt(LocalDateTime.now().plusDays(1))
                 .build();
-        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class)))
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
                 .thenReturn(Optional.of(accessToken));
         when(patientHealthProfileRepository.findByUserId(user.getId()))
                 .thenReturn(Optional.of(profile));
@@ -207,8 +213,8 @@ class EmergencyAccessServiceImplTest {
 
         ArgumentCaptor<LocalDateTime> nowCaptor =
                 ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), nowCaptor.capture());
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)), nowCaptor.capture());
         assertTrue(!nowCaptor.getValue().isBefore(beforeValidation));
         assertTrue(!nowCaptor.getValue().isAfter(afterValidation));
 
@@ -237,13 +243,17 @@ class EmergencyAccessServiceImplTest {
         assertSame(user, log.getUser());
         assertEquals("PASSPORT_VIEWED", log.getAccessType());
         assertTrue(log.getSuccess());
-        assertEquals(TOKEN, log.getToken());
+        assertNull(log.getToken());
+        assertEquals(TOKEN, response.getAccessToken());
+        assertFalse(EmergencyTokenHasher.hashToken(TOKEN)
+                .equals(response.getAccessToken()));
     }
 
     @Test
     void getEmergencyAccessRejectsInvalidOrExpiredTokenWithoutSuccessLog() {
-        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class)))
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
@@ -252,7 +262,10 @@ class EmergencyAccessServiceImplTest {
         );
 
         assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
-        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class));
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
                 eq(TOKEN), any(LocalDateTime.class));
         verify(emergencyAccessLogRepository, never())
                 .save(any(EmergencyAccessLog.class));
@@ -260,16 +273,46 @@ class EmergencyAccessServiceImplTest {
     }
 
     @Test
+    void getEmergencyAccessSupportsExistingPlaintextTokenRows() {
+        EmergencyAccessToken legacyToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .tokenHash(TOKEN)
+                .active(true)
+                .expiresAt(LocalDateTime.now().plusDays(1))
+                .build();
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
+                .thenReturn(Optional.empty());
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(legacyToken));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(profile));
+
+        EmergencyQrResponse response = service.getEmergencyAccess(TOKEN);
+
+        assertEquals(TOKEN, response.getAccessToken());
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class));
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class));
+    }
+
+    @Test
     void getEmergencyAccessWithMissingProfileThrowsAndDoesNotLogSuccess() {
         EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
                 .id(9L)
                 .user(user)
-                .token(TOKEN)
+                .tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
                 .active(true)
                 .expiresAt(LocalDateTime.now().plusDays(1))
                 .build();
-        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class)))
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
                 .thenReturn(Optional.of(accessToken));
         when(patientHealthProfileRepository.findByUserId(user.getId()))
                 .thenReturn(Optional.empty());
@@ -289,7 +332,7 @@ class EmergencyAccessServiceImplTest {
         EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
                 .id(9L)
                 .user(user)
-                .token(TOKEN)
+                .tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
                 .active(true)
                 .expiresAt(LocalDateTime.now().plusDays(1))
                 .build();
@@ -298,8 +341,9 @@ class EmergencyAccessServiceImplTest {
                 .patientName(user.getFullName())
                 .overallGuidance("Seek emergency care")
                 .build();
-        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class)))
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
                 .thenReturn(Optional.of(accessToken));
         when(emergencyGuidanceService.generateEmergencyGuidance(EMAIL))
                 .thenReturn(guidance);
@@ -308,15 +352,17 @@ class EmergencyAccessServiceImplTest {
                 service.getEmergencyGuidance(TOKEN);
 
         assertSame(guidance, response);
-        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class));
+        verify(tokenRepository).findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class));
         verify(emergencyGuidanceService).generateEmergencyGuidance(EMAIL);
     }
 
     @Test
     void getEmergencyGuidanceRejectsInvalidOrExpiredToken() {
-        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
-                eq(TOKEN), any(LocalDateTime.class)))
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)),
+                any(LocalDateTime.class)))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
