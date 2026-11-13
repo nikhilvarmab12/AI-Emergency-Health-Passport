@@ -1,0 +1,331 @@
+package com.ehp.backend.emergency.service.impl;
+
+import com.ehp.backend.ai.dto.EmergencyGuidanceResponse;
+import com.ehp.backend.ai.service.EmergencyGuidanceService;
+import com.ehp.backend.emergency.dto.EmergencyQrResponse;
+import com.ehp.backend.emergency.entity.EmergencyAccessLog;
+import com.ehp.backend.emergency.entity.EmergencyAccessToken;
+import com.ehp.backend.emergency.repository.EmergencyAccessLogRepository;
+import com.ehp.backend.emergency.repository.EmergencyAccessTokenRepository;
+import com.ehp.backend.patient.entity.PatientHealthProfile;
+import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
+import com.ehp.backend.user.entity.User;
+import com.ehp.backend.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class EmergencyAccessServiceImplTest {
+
+    private static final String EMAIL = "patient@example.com";
+    private static final String TOKEN = "sample-emergency-token";
+    private static final String BASE_URL = "https://ehp.example.com";
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private EmergencyAccessTokenRepository tokenRepository;
+
+    @Mock
+    private PatientHealthProfileRepository patientHealthProfileRepository;
+
+    @Mock
+    private EmergencyGuidanceService emergencyGuidanceService;
+
+    @Mock
+    private EmergencyAccessLogRepository emergencyAccessLogRepository;
+
+    @InjectMocks
+    private EmergencyAccessServiceImpl service;
+
+    private User user;
+    private PatientHealthProfile profile;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(service, "baseUrl", BASE_URL);
+
+        user = User.builder()
+                .id(42L)
+                .fullName("Alex Patient")
+                .email(EMAIL)
+                .password("unused-test-value")
+                .phoneNumber("5550100")
+                .build();
+
+        profile = PatientHealthProfile.builder()
+                .id(7L)
+                .user(user)
+                .bloodGroup("O+")
+                .allergies("Peanuts")
+                .chronicDiseases("Asthma")
+                .currentMedications("Inhaler")
+                .previousSurgeries("Appendectomy")
+                .emergencyContactName("Jordan Patient")
+                .emergencyContactPhone("5550199")
+                .emergencyContactRelation("Sibling")
+                .medicalNotes("Carry inhaler")
+                .build();
+    }
+
+    @Test
+    void generateQrTokenCreatesAndSavesActiveTokenWithThirtyDayExpiry() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(profile));
+        when(tokenRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.empty());
+
+        LocalDateTime beforeGeneration = LocalDateTime.now();
+        EmergencyQrResponse response = service.generateQrToken(EMAIL);
+        LocalDateTime afterGeneration = LocalDateTime.now();
+
+        ArgumentCaptor<EmergencyAccessToken> tokenCaptor =
+                ArgumentCaptor.forClass(EmergencyAccessToken.class);
+        verify(tokenRepository).save(tokenCaptor.capture());
+        EmergencyAccessToken savedToken = tokenCaptor.getValue();
+
+        assertTrue(savedToken.getActive());
+        assertSame(user, savedToken.getUser());
+        assertEquals(response.getAccessToken(), savedToken.getToken());
+        assertTrue(savedToken.getExpiresAt().isAfter(
+                beforeGeneration.plusDays(30).minusSeconds(1)));
+        assertTrue(savedToken.getExpiresAt().isBefore(
+                afterGeneration.plusDays(30).plusSeconds(1)));
+        assertEquals("Emergency QR token generated successfully",
+                response.getMessage());
+        assertEquals(BASE_URL + "/api/v1/emergency/access/"
+                + response.getAccessToken(), response.getAccessUrl());
+    }
+
+    @Test
+    void generateQrTokenReplacesAndReactivatesExistingToken() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(profile));
+        EmergencyAccessToken existingToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .token("old-token")
+                .active(false)
+                .expiresAt(LocalDateTime.now().minusDays(1))
+                .build();
+        when(tokenRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(existingToken));
+
+        EmergencyQrResponse response = service.generateQrToken(EMAIL);
+
+        verify(tokenRepository).save(existingToken);
+        assertTrue(existingToken.getActive());
+        assertEquals(response.getAccessToken(), existingToken.getToken());
+        assertFalse("old-token".equals(existingToken.getToken()));
+        assertTrue(existingToken.getExpiresAt().isAfter(LocalDateTime.now()));
+    }
+
+    @Test
+    void revokeQrTokenDeactivatesTokenAndRecordsQrRevokedEvent() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        EmergencyAccessToken existingToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .token(TOKEN)
+                .active(true)
+                .expiresAt(LocalDateTime.now().plusDays(1))
+                .build();
+        when(tokenRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(existingToken));
+
+        service.revokeQrToken(EMAIL);
+
+        assertFalse(existingToken.getActive());
+        verify(tokenRepository).save(existingToken);
+        ArgumentCaptor<EmergencyAccessLog> logCaptor =
+                ArgumentCaptor.forClass(EmergencyAccessLog.class);
+        verify(emergencyAccessLogRepository).save(logCaptor.capture());
+        EmergencyAccessLog log = logCaptor.getValue();
+        assertSame(user, log.getUser());
+        assertEquals("QR_REVOKED", log.getAccessType());
+        assertTrue(log.getSuccess());
+    }
+
+    @Test
+    void revokeQrTokenWithoutExistingTokenDoesNotSaveTokenOrLog() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(tokenRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.empty());
+
+        service.revokeQrToken(EMAIL);
+
+        verify(tokenRepository, never()).save(any(EmergencyAccessToken.class));
+        verify(emergencyAccessLogRepository, never())
+                .save(any(EmergencyAccessLog.class));
+    }
+
+    @Test
+    void getEmergencyAccessReturnsPatientProfileAndRecordsSuccessfulEvent() {
+        EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .token(TOKEN)
+                .active(true)
+                .expiresAt(LocalDateTime.now().plusDays(1))
+                .build();
+        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(accessToken));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(profile));
+
+        LocalDateTime beforeValidation = LocalDateTime.now();
+        EmergencyQrResponse response = service.getEmergencyAccess(TOKEN);
+        LocalDateTime afterValidation = LocalDateTime.now();
+
+        ArgumentCaptor<LocalDateTime> nowCaptor =
+                ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), nowCaptor.capture());
+        assertTrue(!nowCaptor.getValue().isBefore(beforeValidation));
+        assertTrue(!nowCaptor.getValue().isAfter(afterValidation));
+
+        assertEquals(user.getId(), response.getPatientId());
+        assertEquals(user.getFullName(), response.getPatientName());
+        assertEquals(profile.getBloodGroup(), response.getBloodGroup());
+        assertEquals(profile.getAllergies(), response.getAllergies());
+        assertEquals(profile.getChronicDiseases(),
+                response.getChronicDiseases());
+        assertEquals(profile.getCurrentMedications(),
+                response.getCurrentMedications());
+        assertEquals(profile.getPreviousSurgeries(),
+                response.getPreviousSurgeries());
+        assertEquals(profile.getEmergencyContactName(),
+                response.getEmergencyContactName());
+        assertEquals(profile.getEmergencyContactPhone(),
+                response.getEmergencyContactPhone());
+        assertEquals(profile.getEmergencyContactRelation(),
+                response.getEmergencyContactRelation());
+        assertEquals(profile.getMedicalNotes(), response.getMedicalNotes());
+
+        ArgumentCaptor<EmergencyAccessLog> logCaptor =
+                ArgumentCaptor.forClass(EmergencyAccessLog.class);
+        verify(emergencyAccessLogRepository).save(logCaptor.capture());
+        EmergencyAccessLog log = logCaptor.getValue();
+        assertSame(user, log.getUser());
+        assertEquals("PASSPORT_VIEWED", log.getAccessType());
+        assertTrue(log.getSuccess());
+        assertEquals(TOKEN, log.getToken());
+    }
+
+    @Test
+    void getEmergencyAccessRejectsInvalidOrExpiredTokenWithoutSuccessLog() {
+        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getEmergencyAccess(TOKEN)
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class));
+        verify(emergencyAccessLogRepository, never())
+                .save(any(EmergencyAccessLog.class));
+        verifyNoInteractions(patientHealthProfileRepository);
+    }
+
+    @Test
+    void getEmergencyAccessWithMissingProfileThrowsAndDoesNotLogSuccess() {
+        EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .token(TOKEN)
+                .active(true)
+                .expiresAt(LocalDateTime.now().plusDays(1))
+                .build();
+        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(accessToken));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.empty());
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> service.getEmergencyAccess(TOKEN)
+        );
+
+        assertEquals("Patient profile not found.", exception.getMessage());
+        verify(emergencyAccessLogRepository, never())
+                .save(any(EmergencyAccessLog.class));
+    }
+
+    @Test
+    void getEmergencyGuidanceAcceptsValidTokenAndDelegatesByEmail() {
+        EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
+                .id(9L)
+                .user(user)
+                .token(TOKEN)
+                .active(true)
+                .expiresAt(LocalDateTime.now().plusDays(1))
+                .build();
+        EmergencyGuidanceResponse guidance = EmergencyGuidanceResponse
+                .builder()
+                .patientName(user.getFullName())
+                .overallGuidance("Seek emergency care")
+                .build();
+        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(accessToken));
+        when(emergencyGuidanceService.generateEmergencyGuidance(EMAIL))
+                .thenReturn(guidance);
+
+        EmergencyGuidanceResponse response =
+                service.getEmergencyGuidance(TOKEN);
+
+        assertSame(guidance, response);
+        verify(tokenRepository).findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class));
+        verify(emergencyGuidanceService).generateEmergencyGuidance(EMAIL);
+    }
+
+    @Test
+    void getEmergencyGuidanceRejectsInvalidOrExpiredToken() {
+        when(tokenRepository.findByTokenAndActiveTrueAndExpiresAtAfter(
+                eq(TOKEN), any(LocalDateTime.class)))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getEmergencyGuidance(TOKEN)
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        verify(emergencyGuidanceService, never())
+                .generateEmergencyGuidance(any());
+    }
+}
