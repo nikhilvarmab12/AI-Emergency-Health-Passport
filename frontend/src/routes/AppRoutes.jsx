@@ -7,7 +7,7 @@ import Dashboard from "../pages/dashboard/Dashboard";
 
 import { useAuth } from "../context/AuthContext";
 import HealthProfile from "../pages/patient/HealthProfile";
-import EmergencyPassport from "../pages/emergency/EmergencyPassport";
+import PatientRecordsPage from "../pages/patient/PatientRecordsPage";
 import EmergencyQR from "../pages/emergency/EmergencyQR";
 import EmergencyAccess from "../pages/emergency/EmergencyAccess";
 import AIHealthSummary from "../pages/ai/AIHealthSummary";
@@ -16,6 +16,7 @@ import EmergencyRiskAnalysis from "../pages/ai/EmergencyRiskAnalysis";
 import EmergencyGuidance from "../pages/ai/EmergencyGuidance";
 import EmergencyAccessHistory
     from "../pages/emergency/EmergencyAccessHistory";
+import MedicalDocuments from "../pages/patient/MedicalDocuments";
 
 const ProtectedRoute = ({ children }) => {
     const { isAuthenticated, loading } = useAuth();
@@ -88,6 +89,12 @@ const AppRoutes = () => {
                     </ProtectedRoute>
                 }
             />
+            <Route path="/patient/medical-history" element={<ProtectedRoute><PatientRecordsPage mode="history" /></ProtectedRoute>} />
+            <Route path="/patient/family-health" element={<ProtectedRoute><PatientRecordsPage mode="family" /></ProtectedRoute>} />
+            <Route path="/patient/emergency-contacts" element={<ProtectedRoute><PatientRecordsPage mode="contacts" /></ProtectedRoute>} />
+            <Route path="/patient/records" element={<ProtectedRoute><PatientRecordsPage mode="records" /></ProtectedRoute>} />
+            <Route path="/patient/documents" element={<ProtectedRoute><MedicalDocuments /></ProtectedRoute>} />
+            <Route path="/patient/documents/:documentId/review" element={<ProtectedRoute><MedicalDocuments /></ProtectedRoute>} />
             {/* Unknown Route */}
 
             <Route
@@ -103,7 +110,7 @@ const AppRoutes = () => {
                 path="/emergency-passport"
                 element={
                     <ProtectedRoute>
-                        <EmergencyPassport />
+                        <Navigate to="/emergency/qr" replace />
                     </ProtectedRoute>
                 }
             />

@@ -6,10 +6,14 @@ import com.ehp.backend.emergency.dto.EmergencyQrResponse;
 import com.ehp.backend.emergency.entity.EmergencyAccessToken;
 import com.ehp.backend.emergency.repository.EmergencyAccessTokenRepository;
 import com.ehp.backend.emergency.service.EmergencyAccessService;
+import com.ehp.backend.emergency.service.EmergencyAccessAttemptAudit;
 import com.ehp.backend.emergency.util.EmergencyTokenHasher;
 import com.ehp.backend.emergency.util.EmergencyTokenGenerator;
+import com.ehp.backend.common.exception.ResourceNotFoundException;
 import com.ehp.backend.patient.entity.PatientHealthProfile;
 import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
+import com.ehp.backend.patient.repository.PatientHealthRecordRepository;
+import com.ehp.backend.patient.service.PatientHealthRecordFormatter;
 import com.ehp.backend.user.entity.User;
 import com.ehp.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,8 +40,10 @@ public class EmergencyAccessServiceImpl
     private final EmergencyAccessTokenRepository tokenRepository;
 
     private final PatientHealthProfileRepository patientHealthProfileRepository;
+    private final PatientHealthRecordRepository patientHealthRecordRepository;
     private final EmergencyGuidanceService emergencyGuidanceService;
     private final EmergencyAccessLogRepository emergencyAccessLogRepository;
+    private final EmergencyAccessAttemptAudit emergencyAccessAttemptAudit;
     @Value("${app.base-url}")
     private String baseUrl;
     @Override
@@ -46,12 +52,12 @@ public class EmergencyAccessServiceImpl
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                        new ResourceNotFoundException("User not found"));
 
         PatientHealthProfile profile =
                 patientHealthProfileRepository.findByUserId(user.getId())
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Patient health profile not found"
                                 ));
 
@@ -96,7 +102,7 @@ public class EmergencyAccessServiceImpl
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                        new ResourceNotFoundException("User not found"));
 
         tokenRepository.findByUserId(user.getId())
                 .ifPresent(accessToken -> {
@@ -125,10 +131,11 @@ public class EmergencyAccessServiceImpl
                 patientHealthProfileRepository
                         .findByUserId(user.getId())
                         .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Patient profile not found."
-                                )
+                                missingPatientProfile()
                         );
+
+        var healthRecords = patientHealthRecordRepository
+                .findByUserIdOrderByCreatedAtDesc(user.getId());
 
         // SAVE SUCCESSFUL ACCESS LOG
         EmergencyAccessLog accessLog =
@@ -151,13 +158,14 @@ public class EmergencyAccessServiceImpl
                 .patientId(user.getId())
                 .patientName(user.getFullName())
                 .bloodGroup(profile.getBloodGroup())
-                .allergies(profile.getAllergies())
-                .chronicDiseases(profile.getChronicDiseases())
+                .bloodGroupSource(bloodGroupSource(profile))
+                .allergies(PatientHealthRecordFormatter.append(profile.getAllergies(), healthRecords, "ALLERGY"))
+                .chronicDiseases(PatientHealthRecordFormatter.append(profile.getChronicDiseases(), healthRecords, "CONDITION"))
                 .currentMedications(
-                        profile.getCurrentMedications()
+                        PatientHealthRecordFormatter.append(profile.getCurrentMedications(), healthRecords, "MEDICATION")
                 )
                 .previousSurgeries(
-                        profile.getPreviousSurgeries()
+                        PatientHealthRecordFormatter.append(profile.getPreviousSurgeries(), healthRecords, "SURGERY")
                 )
                 .emergencyContactName(
                         profile.getEmergencyContactName()
@@ -201,12 +209,27 @@ public class EmergencyAccessServiceImpl
                                 token,
                                 now
                         ))
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.UNAUTHORIZED,
-                                "Invalid or expired emergency access token."
-                        )
-                );
+                .orElseThrow(() -> {
+                    emergencyAccessAttemptAudit.recordRejectedTokenAttempt();
+                    return new ResponseStatusException(
+                            HttpStatus.UNAUTHORIZED,
+                            "Invalid or expired emergency access token."
+                    );
+                });
+    }
+
+    private ResourceNotFoundException missingPatientProfile() {
+        emergencyAccessAttemptAudit.recordMissingPatientProfile();
+        return new ResourceNotFoundException("Patient profile not found.");
+    }
+
+    private String bloodGroupSource(PatientHealthProfile profile) {
+        if (profile.getBloodGroup() == null || profile.getBloodGroup().isBlank()) {
+            return null;
+        }
+        return profile.getBloodGroupSourceDocumentId() == null
+                ? "Patient-entered profile information"
+                : "Patient-approved medical document #" + profile.getBloodGroupSourceDocumentId();
     }
 
     @Override

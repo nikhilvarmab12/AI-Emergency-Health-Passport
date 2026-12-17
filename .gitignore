@@ -26,3 +26,5 @@ application-local.properties
 # OS
 .DS_Store
 Thumbs.db
+# Private medical documents - never commit uploaded patient files
+**/private-medical-documents/

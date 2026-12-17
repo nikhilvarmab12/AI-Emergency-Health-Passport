@@ -17,6 +17,8 @@ public class EmergencyGuidanceResponse {
 
     private String patientName;
 
+    /** Retained for API compatibility; this output assigns no priority or severity. */
+    @Deprecated
     private String emergencyPriority;
 
     private List<String> immediatePrecautions;

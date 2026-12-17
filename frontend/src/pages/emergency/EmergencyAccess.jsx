@@ -7,63 +7,78 @@ const EmergencyAccess = () => {
 
     const { token } = useParams();
 
-    const [passport, setPassport] = useState(null);
-    const [guidance, setGuidance] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [guidanceLoading, setGuidanceLoading] = useState(true);
-    const [error, setError] = useState("");
-    const [guidanceError, setGuidanceError] = useState("");
+    const [passportState, setPassportState] = useState(null);
+    const [guidanceState, setGuidanceState] = useState(null);
+
+    const currentPassportState =
+        passportState?.token === token ? passportState : null;
+    const currentGuidanceState =
+        guidanceState?.token === token ? guidanceState : null;
+    const passport = currentPassportState?.data || null;
+    const guidance = currentGuidanceState?.data || null;
+    const loading = !currentPassportState || currentPassportState.loading;
+    const guidanceLoading =
+        !currentGuidanceState || currentGuidanceState.loading;
+    const error = currentPassportState?.error || "";
+    const guidanceError = currentGuidanceState?.error || "";
 
 useEffect(() => {
     let isMounted = true;
 
-    const fetchEmergencyData = async () => {
-        setLoading(true);
-        setGuidanceLoading(true);
-        setError("");
-        setGuidanceError("");
-        setPassport(null);
-        setGuidance(null);
-
+    const fetchPassport = async () => {
         try {
-            const [passportResult, guidanceResult] =
-                await Promise.allSettled([
-                    emergencyService.getEmergencyAccess(token),
-                    emergencyService.getEmergencyGuidance(token),
-                ]);
-
-            if (!isMounted) return;
-
-            if (passportResult.status === "fulfilled") {
-                setPassport(passportResult.value);
-            } else {
+            const result = await emergencyService.getEmergencyAccess(token);
+            if (isMounted) {
+                setPassportState({
+                    token,
+                    data: result,
+                    error: "",
+                    loading: false,
+                });
+            }
+        } catch (requestError) {
+            if (isMounted) {
                 const message =
-                    passportResult.reason?.response?.data?.message ||
+                    requestError?.response?.data?.message ||
                     "Unable to access Emergency Health Passport.";
-
-                setError(message);
+                setPassportState({
+                    token,
+                    data: null,
+                    error: message,
+                    loading: false,
+                });
                 toast.error(message);
             }
+        }
+    };
 
-            if (guidanceResult.status === "fulfilled") {
-                setGuidance(guidanceResult.value);
-            } else {
-                const message =
-                    guidanceResult.reason?.response?.data?.message ||
-                    "AI emergency guidance is currently unavailable.";
-
-                setGuidanceError(message);
-            }
-        } finally {
+    const fetchGuidance = async () => {
+        try {
+            const result = await emergencyService.getEmergencyGuidance(token);
             if (isMounted) {
-                setLoading(false);
-                setGuidanceLoading(false);
+                setGuidanceState({
+                    token,
+                    data: result,
+                    error: "",
+                    loading: false,
+                });
+            }
+        } catch (requestError) {
+            if (isMounted) {
+                setGuidanceState({
+                    token,
+                    data: null,
+                    error: requestError?.response?.data?.message ||
+                        "Emergency guidance is currently unavailable.",
+                    loading: false,
+                });
             }
         }
     };
 
     if (token) {
-        fetchEmergencyData();
+        void fetchPassport();
+        void fetchGuidance();
     }
 
     return () => {
@@ -169,8 +184,15 @@ if (!token) {
                                 </p>
 
                                 <p className="text-2xl font-bold text-red-700">
-                                    {passport.bloodGroup || "Not available"}
+                                    {passport.bloodGroup?.trim().toLowerCase() === "unknown"
+                                        ? "Unknown (not recorded)"
+                                        : passport.bloodGroup || "Not available"}
                                 </p>
+                                {passport.bloodGroupSource && (
+                                    <p className="mt-1 text-xs text-red-800">
+                                        Source: {passport.bloodGroupSource}
+                                    </p>
+                                )}
 
                             </div>
 
@@ -208,11 +230,13 @@ if (!token) {
                                     ? `${passport.emergencyContactName} (${passport.emergencyContactRelation || "Relation not specified"})`
                                     : null
                             }
+                            source="Patient-entered profile information"
                         />
 
                         <MedicalItem
                             title="Emergency Contact Phone"
                             value={passport.emergencyContactPhone}
+                            source="Patient-entered profile information"
                         />
 
                     </div>
@@ -229,6 +253,11 @@ if (!token) {
                                 {passport.medicalNotes ||
                                     "No medical notes available."}
                             </p>
+                            {passport.medicalNotes && (
+                                <p className="mt-2 text-xs text-gray-500">
+                                    Source: Patient-entered profile information
+                                </p>
+                            )}
 
                         </div>
 
@@ -236,7 +265,7 @@ if (!token) {
 
                 </section>
 
-                {/* AI Emergency Guidance */}
+                {/* Rule-based emergency information */}
                 <section className="bg-white rounded-2xl border shadow-sm overflow-hidden">
 
                     <div className="p-6 border-b flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -244,24 +273,18 @@ if (!token) {
                         <div>
 
                             <p className="text-sm font-semibold text-blue-600 uppercase tracking-wide">
-                                AI Decision Support
+                                Rule-based Decision Support
                             </p>
 
                             <h2 className="text-2xl font-bold mt-1">
-                                AI Emergency Guidance
+                                Emergency Information
                             </h2>
 
                             <p className="text-gray-500 mt-2">
-                                AI-assisted precautions and emergency care guidance
+                                Rule-based organization of recorded information; not a diagnosis or triage decision
                             </p>
 
                         </div>
-
-                        {guidance && (
-                            <PriorityBadge
-                                priority={guidance.emergencyPriority}
-                            />
-                        )}
 
                     </div>
 
@@ -269,7 +292,7 @@ if (!token) {
 
                         {guidanceLoading && (
                             <p className="text-gray-500">
-                                Generating AI emergency guidance...
+                                Preparing rule-based emergency information...
                             </p>
                         )}
 
@@ -277,7 +300,7 @@ if (!token) {
                             <div className="border border-yellow-200 bg-yellow-50 rounded-xl p-5">
 
                                 <h3 className="font-semibold">
-                                    AI Guidance Temporarily Unavailable
+                                    Emergency Information Temporarily Unavailable
                                 </h3>
 
                                 <p className="text-gray-700 mt-1">
@@ -290,11 +313,11 @@ if (!token) {
                         {!guidanceLoading && guidance && (
                             <div className="space-y-6">
 
-                                {/* Overall Guidance */}
+                                {/* Available information overview */}
                                 <div className="bg-blue-50 border border-blue-100 rounded-xl p-5">
 
                                     <h3 className="font-semibold mb-2">
-                                        Emergency Overview
+                                        Available Information Overview
                                     </h3>
 
                                     <p className="text-gray-700 leading-7">
@@ -305,19 +328,19 @@ if (!token) {
 
                                 {/* Immediate Precautions */}
                                 <GuidanceList
-                                    title="🚨 Immediate Precautions"
+                                    title="📌 Information Requiring Attention"
                                     items={guidance.immediatePrecautions}
-                                    emptyMessage="No immediate precautions identified."
+                                    emptyMessage="No specific information checks identified."
                                     numbered
                                 />
 
-                                {/* Warning Grid */}
+                                {/* Recorded information grid */}
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
                                     <GuidanceList
-                                        title="⚠️ Allergy Warnings"
+                                        title="⚠️ Allergy Information"
                                         items={guidance.allergyWarnings}
-                                        emptyMessage="No recorded allergy warnings."
+                                        emptyMessage="Allergy information is not documented; absence is not confirmed."
                                     />
 
                                     <GuidanceList
@@ -327,24 +350,24 @@ if (!token) {
                                     />
 
                                     <GuidanceList
-                                        title="💊 Medication Warnings"
+                                        title="💊 Medication Information"
                                         items={guidance.medicationWarnings}
-                                        emptyMessage="No medication warnings available."
+                                        emptyMessage="No medication information available."
                                     />
 
                                     <GuidanceList
-                                        title="🩸 Blood Group Precautions"
+                                        title="🩸 Blood Group Information"
                                         items={guidance.bloodGroupPrecautions}
-                                        emptyMessage="No blood group precautions available."
+                                        emptyMessage="No blood group information available."
                                     />
 
                                 </div>
 
-                                {/* Priority Actions */}
+                                {/* Information Checks */}
                                 <GuidanceList
-                                    title="📋 Priority Actions"
+                                    title="📋 Information Checks"
                                     items={guidance.priorityActions}
-                                    emptyMessage="No priority actions available."
+                                    emptyMessage="No additional information checks available."
                                     numbered
                                 />
 
@@ -352,7 +375,7 @@ if (!token) {
                                 <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-5">
 
                                     <h3 className="font-semibold mb-2">
-                                        Important Medical Disclaimer
+                                        Important Information Disclaimer
                                     </h3>
 
                                     <p className="text-sm text-gray-700 leading-6">
@@ -371,9 +394,8 @@ if (!token) {
                 {/* Footer */}
                 <footer className="text-center text-sm text-gray-500 py-4">
 
-                    This Emergency Health Passport is intended to support
-                    emergency medical decision-making. Healthcare professionals
-                    must independently verify patient information before treatment.
+                    This Emergency Health Passport organizes available health information for review.
+                    Healthcare professionals must independently verify all information.
 
                 </footer>
 
@@ -384,7 +406,7 @@ if (!token) {
 };
 
 
-const MedicalItem = ({ title, value, important = false }) => {
+const MedicalItem = ({ title, value, important = false, source }) => {
 
     return (
         <div
@@ -406,37 +428,14 @@ const MedicalItem = ({ title, value, important = false }) => {
             >
                 {value || "Not available"}
             </p>
+            {value && source && (
+                <p className="mt-2 text-xs text-gray-500">Source: {source}</p>
+            )}
 
         </div>
     );
 };
 
-
-const PriorityBadge = ({ priority }) => {
-
-    const styles = {
-
-        HIGH: "bg-red-100 text-red-700 border-red-200",
-
-        MODERATE:
-            "bg-yellow-100 text-yellow-700 border-yellow-200",
-
-        LOW:
-            "bg-green-100 text-green-700 border-green-200",
-
-    };
-
-    return (
-        <div
-            className={`px-5 py-3 rounded-full border font-bold ${
-                styles[priority] ||
-                "bg-gray-100 text-gray-700 border-gray-200"
-            }`}
-        >
-            {priority || "UNKNOWN"} PRIORITY
-        </div>
-    );
-};
 
 
 const GuidanceList = ({

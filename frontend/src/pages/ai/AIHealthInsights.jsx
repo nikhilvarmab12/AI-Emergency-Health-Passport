@@ -11,15 +11,15 @@ const insights = [
         tone: "bg-purple-50 text-purple-700",
     },
     {
-        title: "Risk Analysis",
-        description: "Review rule-based risk factors from your saved emergency profile.",
+        title: "Health Information Review",
+        description: "Review recorded and missing health information in a neutral, rule-based format.",
         route: "/ai/emergency-risk",
         icon: Activity,
         tone: "bg-amber-50 text-amber-700",
     },
     {
-        title: "Emergency Guidance",
-        description: "View profile-based precautions and emergency decision-support guidance.",
+        title: "Emergency Information",
+        description: "View available recorded health information and missing-information checks.",
         route: "/ai/emergency-guidance",
         icon: ShieldAlert,
         tone: "bg-blue-50 text-blue-700",
@@ -30,15 +30,15 @@ const AIHealthInsights = () => {
     const navigate = useNavigate();
 
     return (
-        <AppLayout title="AI Health Insights">
+        <AppLayout title="Health Information Tools">
             <section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl md:p-8">
                 <div className="flex max-w-3xl gap-4">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-400/15 text-purple-200">
                         <Sparkles className="h-6 w-6" />
                     </div>
                     <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-purple-200">Rule-based decision support</p>
-                        <h2 className="mt-2 text-3xl font-bold">Health insights for emergency preparedness</h2>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-purple-200">Rule-based information tools</p>
+                        <h2 className="mt-2 text-3xl font-bold">Emergency health information tools</h2>
                         <p className="mt-3 text-sm leading-6 text-slate-300 md:text-base">
                             These tools use the health information you recorded to organize emergency-relevant details. They support—not replace—professional medical assessment.
                         </p>

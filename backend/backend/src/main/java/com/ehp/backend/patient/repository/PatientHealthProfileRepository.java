@@ -11,4 +11,5 @@ public interface PatientHealthProfileRepository
     Optional<PatientHealthProfile> findByUserId(Long userId);
 
     boolean existsByUserId(Long userId);
+    Optional<PatientHealthProfile> findByBloodGroupSourceDocumentId(Long documentId);
 }

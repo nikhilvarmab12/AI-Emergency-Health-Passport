@@ -7,9 +7,12 @@ import com.ehp.backend.emergency.entity.EmergencyAccessLog;
 import com.ehp.backend.emergency.entity.EmergencyAccessToken;
 import com.ehp.backend.emergency.repository.EmergencyAccessLogRepository;
 import com.ehp.backend.emergency.repository.EmergencyAccessTokenRepository;
+import com.ehp.backend.emergency.service.EmergencyAccessAttemptAudit;
 import com.ehp.backend.emergency.util.EmergencyTokenHasher;
 import com.ehp.backend.patient.entity.PatientHealthProfile;
+import com.ehp.backend.patient.entity.PatientHealthRecord;
 import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
+import com.ehp.backend.patient.repository.PatientHealthRecordRepository;
 import com.ehp.backend.user.entity.User;
 import com.ehp.backend.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,10 +59,16 @@ class EmergencyAccessServiceImplTest {
     private PatientHealthProfileRepository patientHealthProfileRepository;
 
     @Mock
+    private PatientHealthRecordRepository patientHealthRecordRepository;
+
+    @Mock
     private EmergencyGuidanceService emergencyGuidanceService;
 
     @Mock
     private EmergencyAccessLogRepository emergencyAccessLogRepository;
+
+    @Mock
+    private EmergencyAccessAttemptAudit emergencyAccessAttemptAudit;
 
     @InjectMocks
     private EmergencyAccessServiceImpl service;
@@ -206,6 +215,8 @@ class EmergencyAccessServiceImplTest {
                 .thenReturn(Optional.of(accessToken));
         when(patientHealthProfileRepository.findByUserId(user.getId()))
                 .thenReturn(Optional.of(profile));
+        when(patientHealthRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(java.util.List.of());
 
         LocalDateTime beforeValidation = LocalDateTime.now();
         EmergencyQrResponse response = service.getEmergencyAccess(TOKEN);
@@ -221,13 +232,14 @@ class EmergencyAccessServiceImplTest {
         assertEquals(user.getId(), response.getPatientId());
         assertEquals(user.getFullName(), response.getPatientName());
         assertEquals(profile.getBloodGroup(), response.getBloodGroup());
-        assertEquals(profile.getAllergies(), response.getAllergies());
-        assertEquals(profile.getChronicDiseases(),
-                response.getChronicDiseases());
-        assertEquals(profile.getCurrentMedications(),
-                response.getCurrentMedications());
-        assertEquals(profile.getPreviousSurgeries(),
-                response.getPreviousSurgeries());
+        assertTrue(response.getAllergies().contains("Patient-entered profile information:\n"
+                + profile.getAllergies()));
+        assertTrue(response.getChronicDiseases().contains(
+                "Patient-entered profile information:\n" + profile.getChronicDiseases()));
+        assertTrue(response.getCurrentMedications().contains(
+                "Patient-entered profile information:\n" + profile.getCurrentMedications()));
+        assertTrue(response.getPreviousSurgeries().contains(
+                "Patient-entered profile information:\n" + profile.getPreviousSurgeries()));
         assertEquals(profile.getEmergencyContactName(),
                 response.getEmergencyContactName());
         assertEquals(profile.getEmergencyContactPhone(),
@@ -270,6 +282,7 @@ class EmergencyAccessServiceImplTest {
         verify(emergencyAccessLogRepository, never())
                 .save(any(EmergencyAccessLog.class));
         verifyNoInteractions(patientHealthProfileRepository);
+        verify(emergencyAccessAttemptAudit).recordRejectedTokenAttempt();
     }
 
     @Test
@@ -323,8 +336,75 @@ class EmergencyAccessServiceImplTest {
         );
 
         assertEquals("Patient profile not found.", exception.getMessage());
+        verify(emergencyAccessAttemptAudit).recordMissingPatientProfile();
         verify(emergencyAccessLogRepository, never())
                 .save(any(EmergencyAccessLog.class));
+    }
+
+    @Test
+    void getEmergencyAccessIncludesSourcedDeduplicatedStructuredHealthHistory() {
+        EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
+                .id(9L).user(user).tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
+                .active(true).expiresAt(LocalDateTime.now().plusDays(1)).build();
+        PatientHealthRecord profileDuplicate = PatientHealthRecord.builder()
+                .id(32L).user(user).category("ALLERGY").name(" peanuts ")
+                .source("PATIENT_ENTERED").build();
+        PatientHealthRecord allergy = PatientHealthRecord.builder()
+                .id(33L).user(user).category("ALLERGY").name("Penicillin")
+                .severity("Severe").description("Hives").source("PATIENT_ENTERED")
+                .eventDate(java.time.LocalDate.of(2024, 1, 2)).build();
+        PatientHealthRecord documentApproved = PatientHealthRecord.builder()
+                .id(34L).user(user).category("ALLERGY").name("Latex")
+                .source("DOCUMENT_APPROVED").sourceDocumentId(88L).build();
+        PatientHealthRecord pending = PatientHealthRecord.builder()
+                .id(35L).user(user).category("ALLERGY").name("Pending allergy")
+                .source("DOCUMENT_PENDING").sourceDocumentId(89L).build();
+        PatientHealthRecord rejected = PatientHealthRecord.builder()
+                .id(36L).user(user).category("ALLERGY").name("Rejected allergy")
+                .source("DOCUMENT_REJECTED").sourceDocumentId(90L).build();
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(accessToken));
+        when(patientHealthProfileRepository.findByUserId(user.getId())).thenReturn(Optional.of(profile));
+        when(patientHealthRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(java.util.List.of(
+                        profileDuplicate, allergy, documentApproved, pending, rejected));
+
+        EmergencyQrResponse response = service.getEmergencyAccess(TOKEN);
+
+        assertTrue(response.getAllergies().contains("Peanuts"));
+        assertTrue(response.getAllergies().contains("Penicillin"));
+        assertTrue(response.getAllergies().contains("Source: Patient-entered information"));
+        assertTrue(response.getAllergies().contains(
+                "Document-approved information, unchanged; source document #88"));
+        assertTrue(response.getAllergies().contains("Event date 2024-01-02"));
+        assertTrue(response.getAllergies().contains("Patient-entered profile information:"));
+        assertEquals(1, response.getAllergies().split("Peanuts", -1).length - 1);
+        assertFalse(response.getAllergies().contains("Pending allergy"));
+        assertFalse(response.getAllergies().contains("Rejected allergy"));
+        assertEquals("Patient-entered profile information", response.getBloodGroupSource());
+        verify(patientHealthRecordRepository).findByUserIdOrderByCreatedAtDesc(user.getId());
+    }
+
+    @Test
+    void getEmergencyAccessPreservesApprovedBloodGroupSourceReference() {
+        profile.setBloodGroupSourceDocumentId(177L);
+        EmergencyAccessToken accessToken = EmergencyAccessToken.builder()
+                .id(9L).user(user).tokenHash(EmergencyTokenHasher.hashToken(TOKEN))
+                .active(true).expiresAt(LocalDateTime.now().plusDays(1)).build();
+        when(tokenRepository.findByTokenHashAndActiveTrueAndExpiresAtAfter(
+                eq(EmergencyTokenHasher.hashToken(TOKEN)), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(accessToken));
+        when(patientHealthProfileRepository.findByUserId(user.getId()))
+                .thenReturn(Optional.of(profile));
+        when(patientHealthRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(java.util.List.of());
+
+        EmergencyQrResponse response = service.getEmergencyAccess(TOKEN);
+
+        assertEquals("O+", response.getBloodGroup());
+        assertEquals("Patient-approved medical document #177", response.getBloodGroupSource());
+        verify(patientHealthRecordRepository).findByUserIdOrderByCreatedAtDesc(user.getId());
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.ehp.backend.auth.dto.RegisterRequest;
 import com.ehp.backend.auth.service.AuthService;
 import com.ehp.backend.auth.service.EmailVerificationService;
 import com.ehp.backend.common.exception.EmailAlreadyExistsException;
+import com.ehp.backend.common.exception.InvalidCredentialsException;
 import com.ehp.backend.common.exception.PhoneNumberAlreadyExistsException;
 import com.ehp.backend.common.security.JwtService;
 import com.ehp.backend.user.entity.Role;
@@ -15,6 +16,8 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -196,13 +199,14 @@ public class AuthServiceImpl implements AuthService {
 
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new InvalidCredentialsException(
                                 "Invalid email or password."
                         )
                 );
 
         if (!Boolean.TRUE.equals(user.getEnabled())) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     "Please verify your email before logging in."
             );
         }
