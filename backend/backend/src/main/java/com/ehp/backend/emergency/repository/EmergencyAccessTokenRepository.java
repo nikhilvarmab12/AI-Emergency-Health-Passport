@@ -11,12 +11,13 @@ public interface EmergencyAccessTokenRepository
 
     Optional<EmergencyAccessToken> findByUserId(Long userId);
 
-    Optional<EmergencyAccessToken> findByTokenAndActiveTrue(String token);
+    Optional<EmergencyAccessToken> findByTokenHashAndActiveTrue(
+            String tokenHash);
 
     boolean existsByUserId(Long userId);
     Optional<EmergencyAccessToken>
-    findByTokenAndActiveTrueAndExpiresAtAfter(
-            String token,
+    findByTokenHashAndActiveTrueAndExpiresAtAfter(
+            String tokenHash,
             LocalDateTime now
     );
 }

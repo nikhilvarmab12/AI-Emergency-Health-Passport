@@ -2,6 +2,18 @@ import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import {
+    ArrowLeft,
+    ArrowUpRight,
+    AlertTriangle,
+    Copy,
+    HeartPulse,
+    LoaderCircle,
+    QrCode,
+    ShieldCheck,
+    Zap,
+} from "lucide-react";
+import AppLayout from "../../components/layout/AppLayout";
 import emergencyService from "../../services/emergencyService";
 
 const EmergencyQR = () => {
@@ -9,9 +21,11 @@ const EmergencyQR = () => {
 
     const [qrData, setQrData] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
 
     const generateQR = async () => {
         setLoading(true);
+        setError("");
 
         try {
             const response = await emergencyService.generateQr();
@@ -21,11 +35,12 @@ const EmergencyQR = () => {
             toast.success(
                 "Emergency QR generated successfully."
             );
-        } catch (error) {
+        } catch (requestError) {
             const message =
-                error?.response?.data?.message ||
+                requestError?.response?.data?.message ||
                 "Unable to generate emergency QR.";
 
+            setError(message);
             toast.error(message);
         } finally {
             setLoading(false);
@@ -54,298 +69,191 @@ const EmergencyQR = () => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
-
-            <div className="max-w-4xl mx-auto">
-
-                {/* Header */}
-
-                <div className="flex items-center justify-between mb-10">
-
-                    <button
-                        type="button"
-                        onClick={() => navigate("/dashboard")}
-                        className="text-sm text-slate-300 hover:text-white transition"
-                    >
-                        ← Back to Dashboard
-                    </button>
-
-                    <div className="text-sm text-emerald-400 font-medium">
-                        ● Secure Emergency Access
+        <AppLayout title="Emergency QR">
+            <div className="space-y-6">
+                <header className="relative overflow-hidden rounded-3xl border border-teal-900 bg-gradient-to-br from-teal-950 via-teal-900 to-slate-900 p-6 text-white shadow-sm sm:p-8">
+                    <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex items-start gap-4">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-teal-100">
+                                <QrCode size={22} />
+                            </div>
+                            <div className="max-w-3xl">
+                                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-200">
+                                    Secure emergency access
+                                </p>
+                                <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                                    Emergency Health Passport
+                                </h2>
+                                <p className="mt-3 text-sm leading-6 text-teal-50/90 sm:text-base">
+                                    Generate a secure QR code that lets emergency personnel access your critical medical information when you may be unable to communicate.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate("/dashboard")}
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-white/20 px-4 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-900"
+                        >
+                            <ArrowLeft size={16} />
+                            Dashboard
+                        </button>
                     </div>
+                </header>
 
-                </div>
-
-                {/* Title */}
-
-                <div className="text-center mb-10">
-
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 mb-5">
-
-                        <span className="text-3xl">
-                            🚨
-                        </span>
-
+                {error && (
+                    <div role="alert" className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                        <AlertTriangle className="mt-0.5 shrink-0 text-rose-700" size={18} />
+                        <p>{error}</p>
                     </div>
+                )}
 
-                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight">
-                        Emergency Health Passport
-                    </h1>
-
-                    <p className="mt-4 text-slate-400 max-w-2xl mx-auto">
-                        Generate a secure QR code that allows authorized
-                        emergency personnel to quickly access your critical
-                        medical information.
-                    </p>
-
-                </div>
-
-                {/* Main Card */}
-
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
-
-                    {!qrData ? (
-
-                        /* BEFORE GENERATION */
-
-                        <div className="p-8 md:p-12 text-center">
-
-                            <div className="mx-auto w-24 h-24 rounded-full bg-slate-800 flex items-center justify-center mb-6">
-
-                                <span className="text-4xl">
-                                    📱
-                                </span>
-
+                {!qrData ? (
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
+                            <div>
+                                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                                    <QrCode size={24} />
+                                </div>
+                                <h3 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
+                                    Create your emergency QR
+                                </h3>
+                                <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+                                    Give responders a quick way to view essential health information. Your medical details remain available through the secure emergency access link.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={generateQR}
+                                    disabled={loading}
+                                    aria-busy={loading}
+                                    className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                                >
+                                    {loading ? <LoaderCircle className="animate-spin" size={17} /> : <QrCode size={17} />}
+                                    {loading ? "Generating secure QR…" : "Generate emergency QR"}
+                                </button>
                             </div>
 
-                            <h2 className="text-2xl font-bold mb-3">
-                                Create Your Emergency QR
-                            </h2>
-
-                            <p className="text-slate-400 max-w-xl mx-auto mb-8">
-                                Your QR code provides a fast way for emergency
-                                responders to access essential medical
-                                information when you may be unable to communicate.
-                            </p>
-
-                            <button
-                                type="button"
-                                onClick={generateQR}
-                                disabled={loading}
-                                className="px-8 py-4 rounded-xl bg-red-600 hover:bg-red-500 font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {loading
-                                    ? "Generating Secure QR..."
-                                    : "Generate Emergency QR"}
-                            </button>
-
-                            {/* Security information */}
-
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-10 text-left">
-
+                            <div className="grid gap-3 sm:grid-cols-3">
                                 <SecurityItem
-                                    icon="🔐"
+                                    icon={ShieldCheck}
                                     title="Secure"
-                                    description="Unique access token protects your passport."
+                                    description="A unique access token protects your passport."
                                 />
-
                                 <SecurityItem
-                                    icon="⚡"
+                                    icon={Zap}
                                     title="Fast"
-                                    description="Critical information can be accessed quickly."
+                                    description="Critical information is easy to access."
                                 />
-
                                 <SecurityItem
-                                    icon="🏥"
-                                    title="Emergency Ready"
-                                    description="Designed for emergency medical situations."
+                                    icon={HeartPulse}
+                                    title="Emergency ready"
+                                    description="Designed for urgent medical situations."
                                 />
-
                             </div>
-
+                        </div>
+                    </section>
+                ) : (
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div className="flex flex-col gap-3 border-b border-emerald-100 bg-emerald-50/70 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                            <div>
+                                <h3 className="text-lg font-semibold tracking-tight text-slate-900">
+                                    Emergency passport ready
+                                </h3>
+                                <p className="mt-1 text-sm text-slate-600">
+                                    Your secure emergency access QR code has been generated.
+                                </p>
+                            </div>
+                            <span className="inline-flex min-h-9 w-fit items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1 text-sm font-semibold text-emerald-800">
+                                <ShieldCheck size={16} />
+                                Access active
+                            </span>
                         </div>
 
-                    ) : (
-
-                        /* AFTER GENERATION */
-
-                        <div>
-
-                            {/* Success header */}
-
-                            <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-6 py-5 text-center">
-
-                                <div className="text-emerald-400 text-2xl mb-2">
-                                    ✓
-                                </div>
-
-                                <h2 className="text-xl font-bold">
-                                    Emergency Passport Ready
-                                </h2>
-
-                                <p className="text-sm text-slate-400 mt-1">
-                                    Your secure emergency access QR code has
-                                    been generated.
-                                </p>
-
+                        <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
+                            <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
+                                <QRCodeSVG
+                                    value={accessUrl}
+                                    size={280}
+                                    level="H"
+                                    includeMargin
+                                    className="h-auto w-full max-w-[280px]"
+                                />
                             </div>
 
-                            <div className="p-6 md:p-10">
+                            <div>
+                                <h4 className="text-lg font-semibold text-slate-900">
+                                    Scan to access emergency information
+                                </h4>
+                                <p className="mt-2 text-sm leading-6 text-slate-600">
+                                    Share this QR code only when emergency medical assistance is needed.
+                                </p>
 
-                                {/* QR */}
-
-                                <div className="flex justify-center">
-
-                                    <div className="bg-white p-5 md:p-7 rounded-2xl shadow-xl">
-
-                                        <QRCodeSVG
-                                            value={accessUrl}
-                                            size={280}
-                                            level="H"
-                                            includeMargin
-                                        />
-
-                                    </div>
-
-                                </div>
-
-                                {/* Instructions */}
-
-                                <div className="text-center mt-8">
-
-                                    <h3 className="text-2xl font-bold">
-                                        Scan to Access Emergency Information
-                                    </h3>
-
-                                    <p className="text-slate-400 mt-3 max-w-xl mx-auto">
-                                        An authorized emergency responder can
-                                        scan this QR code to access your critical
-                                        medical information.
+                                <div className="mt-5">
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        Emergency access link
                                     </p>
-
+                                    <p className="mt-2 break-all rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700">
+                                        {accessUrl}
+                                    </p>
                                 </div>
 
-                                {/* Status */}
-
-                                <div className="flex justify-center mt-6">
-
-                                    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm">
-
-                                        <span>●</span>
-                                        Emergency access active
-
-                                    </div>
-
+                                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        onClick={copyAccessUrl}
+                                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                                    >
+                                        <Copy size={17} />
+                                        Copy access link
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={openEmergencyPassport}
+                                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                                    >
+                                        Open passport
+                                        <ArrowUpRight size={17} />
+                                    </button>
                                 </div>
 
-                                {/* Access URL */}
-
-                                <div className="mt-8">
-
-                                    <label className="block text-sm font-semibold text-slate-300 mb-2">
-                                        Emergency Access Link
-                                    </label>
-
-                                    <div className="bg-slate-950 border border-slate-700 rounded-xl p-4">
-
-                                        <p className="text-sm text-slate-400 break-all leading-relaxed">
-                                            {accessUrl}
-                                        </p>
-
-                                    </div>
-
-                                    <div className="flex flex-col sm:flex-row gap-3 mt-4">
-
-                                        <button
-                                            type="button"
-                                            onClick={copyAccessUrl}
-                                            className="flex-1 px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold transition"
-                                        >
-                                            📋 Copy Access Link
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={openEmergencyPassport}
-                                            className="flex-1 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold transition"
-                                        >
-                                            Open Passport
-                                        </button>
-
-                                    </div>
-
-                                </div>
-
-                                {/* Generate new */}
-
-                                <div className="text-center mt-8 pt-8 border-t border-slate-800">
-
-                                    <p className="text-sm text-slate-500 mb-4">
+                                <div className="mt-6 border-t border-slate-100 pt-5">
+                                    <p className="text-sm text-slate-600">
                                         Need to create a new emergency access token?
                                     </p>
-
                                     <button
                                         type="button"
                                         onClick={generateQR}
                                         disabled={loading}
-                                        className="px-6 py-3 rounded-xl border border-slate-700 hover:bg-slate-800 font-semibold transition disabled:opacity-50"
+                                        aria-busy={loading}
+                                        className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
                                     >
-                                        {loading
-                                            ? "Generating..."
-                                            : "Generate New QR"}
+                                        {loading && <LoaderCircle className="animate-spin" size={16} />}
+                                        {loading ? "Generating…" : "Generate new QR"}
                                     </button>
-
                                 </div>
-
                             </div>
-
                         </div>
+                    </section>
+                )}
 
-                    )}
-
-                </div>
-
-                {/* Footer warning */}
-
-                <div className="mt-8 text-center">
-
-                    <p className="text-xs text-slate-500 max-w-2xl mx-auto">
-                        This Emergency Health Passport contains sensitive
-                        medical information. Share the QR code only when
-                        necessary for emergency medical assistance.
+                <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 shadow-sm">
+                    <ShieldCheck className="mt-0.5 shrink-0 text-teal-800" size={17} />
+                    <p>
+                        This Emergency Health Passport contains sensitive medical information. Share the QR code only when necessary for emergency medical assistance.
                     </p>
-
                 </div>
-
             </div>
-
-        </div>
+        </AppLayout>
     );
 };
 
-
-/* Security information component */
-
-const SecurityItem = ({
-    icon,
-    title,
-    description,
-}) => {
+const SecurityItem = ({ icon: Icon, title, description }) => {
     return (
-        <div className="bg-slate-950 border border-slate-800 rounded-xl p-5">
-
-            <div className="text-2xl mb-3">
-                {icon}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-white text-teal-800 shadow-sm">
+                <Icon size={20} aria-hidden="true" />
             </div>
-
-            <h3 className="font-semibold mb-1">
-                {title}
-            </h3>
-
-            <p className="text-sm text-slate-500">
-                {description}
-            </p>
-
+            <h4 className="font-semibold text-slate-900">{title}</h4>
+            <p className="mt-1 text-sm leading-5 text-slate-600">{description}</p>
         </div>
     );
 };

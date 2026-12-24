@@ -9,9 +9,11 @@ import com.ehp.backend.common.exception.ResourceNotFoundException;
 import com.ehp.backend.user.entity.User;
 import com.ehp.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.apache.coyote.BadRequestException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 
@@ -32,7 +34,10 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
                         new ResourceNotFoundException("User not found"));
 
         if (Boolean.TRUE.equals(user.getEnabled())) {
-            throw new IllegalStateException("Account already verified.");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Account already verified."
+            );
         }
 
         // Delete existing OTP if present

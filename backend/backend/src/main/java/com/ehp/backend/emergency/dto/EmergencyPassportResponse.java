@@ -15,6 +15,8 @@ public class EmergencyPassportResponse {
 
     private String bloodGroup;
 
+    private String bloodGroupSource;
+
     private String allergies;
 
     private String chronicDiseases;

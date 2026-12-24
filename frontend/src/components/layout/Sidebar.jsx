@@ -5,6 +5,11 @@ import {
     Sparkles,
     History,
     LogOut,
+    UsersRound,
+    ContactRound,
+    ClipboardPlus,
+    FileText,
+    FileUp,
 } from "lucide-react";
 
 import { NavLink, useNavigate } from "react-router-dom";
@@ -22,6 +27,11 @@ const navItems = [
         path: "/patient/profile",
         icon: HeartPulse,
     },
+    { label: "Medical History", path: "/patient/medical-history", icon: ClipboardPlus },
+    { label: "Family Health", path: "/patient/family-health", icon: UsersRound },
+    { label: "Emergency Contacts", path: "/patient/emergency-contacts", icon: ContactRound },
+    { label: "Health Records", path: "/patient/records", icon: FileText },
+    { label: "Medical Documents", path: "/patient/documents", icon: FileUp },
     {
         label: "Emergency QR",
         path: "/emergency/qr",

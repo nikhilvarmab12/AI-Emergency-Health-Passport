@@ -2,8 +2,11 @@ package com.ehp.backend.ai.service.impl;
 
 import com.ehp.backend.ai.dto.AiEmergencyRiskResponse;
 import com.ehp.backend.ai.service.AiEmergencyRiskService;
+import com.ehp.backend.common.exception.ResourceNotFoundException;
 import com.ehp.backend.patient.entity.PatientHealthProfile;
+import com.ehp.backend.patient.entity.PatientHealthRecord;
 import com.ehp.backend.patient.repository.PatientHealthProfileRepository;
+import com.ehp.backend.patient.repository.PatientHealthRecordRepository;
 import com.ehp.backend.user.entity.User;
 import com.ehp.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,239 +23,134 @@ public class AiEmergencyRiskServiceImpl
 
     private final UserRepository userRepository;
     private final PatientHealthProfileRepository profileRepository;
+    private final PatientHealthRecordRepository healthRecordRepository;
 
     @Override
     @Transactional(readOnly = true)
-    public AiEmergencyRiskResponse generateEmergencyRiskAnalysis(
-            String email
-    ) {
-
+    public AiEmergencyRiskResponse generateEmergencyRiskAnalysis(String email) {
         User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        PatientHealthProfile profile = profileRepository.findByUserId(user.getId())
                 .orElseThrow(() ->
-                        new RuntimeException("User not found")
-                );
+                        new ResourceNotFoundException("Patient health profile not found"));
 
-        PatientHealthProfile profile =
-                profileRepository.findByUserId(user.getId())
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Patient health profile not found"
-                                )
-                        );
+        List<PatientHealthRecord> records =
+                healthRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        EmergencyHealthInformation.CategoryInformation allergies =
+                EmergencyHealthInformation.forCategory("ALLERGY", profile.getAllergies(), records);
+        EmergencyHealthInformation.CategoryInformation conditions =
+                EmergencyHealthInformation.forCategory("CONDITION", profile.getChronicDiseases(), records);
+        EmergencyHealthInformation.CategoryInformation medications =
+                EmergencyHealthInformation.forCategory("MEDICATION", profile.getCurrentMedications(), records);
+        EmergencyHealthInformation.CategoryInformation surgeries =
+                EmergencyHealthInformation.forCategory("SURGERY", profile.getPreviousSurgeries(), records);
 
-        int riskScore = 0;
-
-        List<String> criticalFactors = new ArrayList<>();
+        List<String> recordedInformation = new ArrayList<>();
+        List<String> informationGaps = new ArrayList<>();
         List<String> recommendedActions = new ArrayList<>();
 
-        /*
-         * ALLERGY ANALYSIS
-         */
-
-        if (hasMeaningfulValue(profile.getAllergies())) {
-
-            riskScore += 25;
-
-            criticalFactors.add(
-                    "Drug or medical allergy detected: "
-                            + profile.getAllergies()
-            );
-
-            recommendedActions.add(
-                    "Verify allergy information before administering any medication."
-            );
-        }
-
-        /*
-         * CHRONIC DISEASE ANALYSIS
-         */
-
-        if (hasMeaningfulValue(profile.getChronicDiseases())) {
-
-            riskScore += 20;
-
-            criticalFactors.add(
-                    "Chronic medical condition detected: "
-                            + profile.getChronicDiseases()
-            );
-
-            recommendedActions.add(
-                    "Consider the patient's chronic medical conditions during emergency treatment."
-            );
-        }
-
-        /*
-         * CURRENT MEDICATION ANALYSIS
-         */
-
-        if (hasMeaningfulValue(profile.getCurrentMedications())) {
-
-            riskScore += 15;
-
-            criticalFactors.add(
-                    "Current medication information available: "
-                            + profile.getCurrentMedications()
-            );
-
-            recommendedActions.add(
-                    "Review current medications to avoid potential drug interactions."
-            );
-        }
-
-        /*
-         * PREVIOUS SURGERY ANALYSIS
-         */
-
-        if (hasMeaningfulValue(profile.getPreviousSurgeries())
-                && !profile.getPreviousSurgeries()
-                .equalsIgnoreCase("None")) {
-
-            riskScore += 10;
-
-            criticalFactors.add(
-                    "Previous surgery history detected: "
-                            + profile.getPreviousSurgeries()
-            );
-
-            recommendedActions.add(
-                    "Review previous surgical history before emergency procedures."
-            );
-        }
-
-        /*
-         * BLOOD GROUP AVAILABILITY
-         */
-
-        if (hasMeaningfulValue(profile.getBloodGroup())) {
-
-            recommendedActions.add(
-                    "Verify blood group before any transfusion or blood-related emergency procedure."
-            );
-
+        allergies.entries().forEach(entry ->
+                recordedInformation.add("Recorded allergy: " + entry.withProvenance()));
+        if (allergies.entries().isEmpty()) {
+            if (allergies.canReportNoKnownAllergies()) {
+                recordedInformation.add("Patient reports no known allergies. Source: "
+                        + String.join("; ", allergies.noneKnownSources()));
+            } else if (allergies.hasUnknownStatements()) {
+                informationGaps.add("Allergy status is unknown or not documented; absence is not confirmed. Source: "
+                        + allergies.unknownStatementsWithProvenance());
+            } else if (allergies.hasUncertainStatements()) {
+                informationGaps.add("Unconfirmed allergy statement: "
+                        + allergies.uncertainStatementsWithProvenance());
+            } else {
+                informationGaps.add(
+                        "Allergy information is not documented; absence is not confirmed.");
+            }
         } else {
-
-            riskScore += 10;
-
-            criticalFactors.add(
-                    "Blood group information is not available."
-            );
-
-            recommendedActions.add(
-                    "Determine blood group before transfusion if required."
-            );
+            if (allergies.hasUnknownStatements()) {
+                informationGaps.add("Allergy status also includes an unknown or not documented statement: "
+                        + allergies.unknownStatementsWithProvenance());
+            }
+            if (allergies.hasUncertainStatements()) {
+                informationGaps.add("An unconfirmed allergy statement also exists: "
+                        + allergies.uncertainStatementsWithProvenance());
+            }
+        }
+        if (allergies.hasConflictingNoneKnownStatement()) {
+            informationGaps.add(
+                    "A no-known-allergies statement and recorded allergies both exist; verify the conflicting information.");
+        }
+        if (allergies.hasConflictingUnknownStatement()) {
+            informationGaps.add(
+                    "A no-known-allergies statement conflicts with an unknown or unconfirmed allergy statement; verify the information.");
+        }
+        if (allergies.hasSubstanceSpecificNegativeStatements()) {
+            informationGaps.add(
+                    "A substance-specific negative allergy statement does not establish overall allergy status: "
+                            + allergies.substanceSpecificNegativeStatementsWithProvenance());
         }
 
-        /*
-         * EMERGENCY CONTACT
-         */
+        conditions.entries().forEach(entry ->
+                recordedInformation.add("Recorded condition: " + entry.withProvenance()));
+        medications.entries().forEach(entry ->
+                recordedInformation.add("Recorded medication: " + entry.withProvenance()));
+        surgeries.entries().forEach(entry ->
+                recordedInformation.add("Recorded surgery: " + entry.withProvenance()));
 
-        if (!hasMeaningfulValue(
-                profile.getEmergencyContactPhone()
-        )) {
-
-            riskScore += 5;
-
-            criticalFactors.add(
-                    "Emergency contact information is incomplete."
-            );
-
-            recommendedActions.add(
-                    "Attempt to identify or contact the patient's next of kin."
-            );
-        }
-
-        /*
-         * LIMIT SCORE
-         */
-
-        riskScore = Math.min(riskScore, 100);
-
-        String riskLevel;
-
-        if (riskScore >= 70) {
-
-            riskLevel = "HIGH";
-
-        } else if (riskScore >= 40) {
-
-            riskLevel = "MODERATE";
-
+        if (EmergencyHealthInformation.hasKnownBloodGroup(profile.getBloodGroup())) {
+            recordedInformation.add("Blood group: " + profile.getBloodGroup()
+                    + " — Source: " + bloodGroupSource(profile));
         } else {
-
-            riskLevel = "LOW";
+            informationGaps.add(EmergencyHealthInformation.bloodGroupInformationGap(
+                    profile.getBloodGroup()));
         }
 
-        /*
-         * AI ASSESSMENT
-         */
+        if (!EmergencyHealthInformation.hasMeaningfulValue(
+                profile.getEmergencyContactPhone())) {
+            informationGaps.add("Emergency contact phone number is not provided.");
+        }
+        if (conditions.entries().isEmpty()) {
+            informationGaps.add("Condition history is not documented.");
+        }
+        if (medications.entries().isEmpty()) {
+            informationGaps.add("Medication information is not documented.");
+        }
+        if (surgeries.entries().isEmpty()) {
+            informationGaps.add("Surgery history is not documented.");
+        }
 
-        String aiAssessment = buildAssessment(
-                profile,
-                riskLevel
-        );
-
-        /*
-         * DEFAULT ACTION
-         */
-
+        if (!recordedInformation.isEmpty()) {
+            recommendedActions.add(
+                    "Review the recorded information and verify it with the patient or source.");
+        }
+        if (!informationGaps.isEmpty()) {
+            recommendedActions.add(
+                    "Ask the patient or caregiver for missing information when feasible.");
+        }
         recommendedActions.add(
-                "Medical professionals should independently verify all information before treatment."
-        );
+                "Independently verify all patient information with the patient or source.");
+
+        if (recordedInformation.isEmpty()) {
+            recordedInformation.add(
+                    "No supported health information is documented; this does not confirm its absence.");
+        }
 
         return AiEmergencyRiskResponse.builder()
-
                 .patientName(user.getFullName())
-
-                .riskScore(riskScore)
-
-                .riskLevel(riskLevel)
-
-                .criticalFactors(criticalFactors)
-
-                .aiAssessment(aiAssessment)
-
+                .criticalFactors(recordedInformation)
+                .informationGaps(informationGaps)
+                .aiAssessment(
+                        "This automated, rule-based review organizes available health information and missing details. It does not calculate or imply a clinical risk assessment or triage level.")
                 .recommendedActions(recommendedActions)
-
                 .disclaimer(
-                        "This AI-generated emergency risk analysis is intended for decision support only and does not replace professional medical judgment."
-                )
-
+                        "This automated, rule-based output is not a clinical assessment, diagnosis, triage decision, or treatment recommendation. Information may be incomplete and must be independently verified by healthcare professionals.")
                 .build();
     }
 
-    private boolean hasMeaningfulValue(String value) {
-
-        if (value == null) {
-            return false;
-        }
-
-        String normalizedValue = value.trim();
-
-        return !normalizedValue.isEmpty()
-                && !normalizedValue.equalsIgnoreCase("none")
-                && !normalizedValue.equalsIgnoreCase("not available")
-                && !normalizedValue.equalsIgnoreCase("n/a");
-    }
-
-    private String buildAssessment(
-            PatientHealthProfile profile,
-            String riskLevel
-    ) {
-
-        if (riskLevel.equals("HIGH")) {
-
-            return "The patient has multiple medical factors that may require special attention during emergency treatment. "
-                    + "Healthcare professionals should carefully review allergy information, chronic conditions, "
-                    + "current medications, and other available medical history before making treatment decisions.";
-        }
-
-        if (riskLevel.equals("MODERATE")) {
-
-            return "The patient has recorded medical information that should be reviewed during emergency care. "
-                    + "Healthcare professionals should verify the available health information before treatment.";
-        }
-
-        return "No major risk factors were identified from the currently available health profile. "
-                + "However, all medical information should still be independently verified by healthcare professionals.";
+    private String bloodGroupSource(PatientHealthProfile profile) {
+        return profile.getBloodGroupSourceDocumentId() == null
+                ? "Health profile"
+                : "Health profile; patient-approved document #"
+                        + profile.getBloodGroupSourceDocumentId();
     }
 }

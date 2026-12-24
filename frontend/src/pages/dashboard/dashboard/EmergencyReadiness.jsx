@@ -1,50 +1,54 @@
-import { ArrowRight, QrCode, ShieldAlert } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { AlertTriangle, ArrowRight, LoaderCircle, QrCode, ShieldAlert } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const EmergencyReadiness = ({ profile, loading, error }) => {
-    const navigate = useNavigate();
-    const readyForQr = Boolean(profile) && !error;
+    const hasSavedProfile = Boolean(profile) && !error;
 
     return (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start gap-3">
                 <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                    readyForQr ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                    hasSavedProfile ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"
                 }`}>
-                    {readyForQr ? <QrCode className="h-5 w-5" /> : <ShieldAlert className="h-5 w-5" />}
+                    {hasSavedProfile ? <QrCode className="h-5 w-5" /> : <ShieldAlert className="h-5 w-5" />}
                 </div>
                 <div>
-                    <h2 className="font-semibold text-slate-900">Emergency QR access</h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        A QR code provides a shareable public emergency-access link.
+                    <h2 className="font-semibold text-slate-900">Emergency QR next step</h2>
+                    <p className="mt-1 text-sm leading-5 text-slate-600">
+                        Manage the public emergency-access link from the QR page.
                     </p>
                 </div>
             </div>
 
             {loading ? (
-                <p className="mt-6 text-sm text-slate-500">Checking emergency profile readiness...</p>
+                <div className="mt-5 flex items-center gap-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-600" aria-live="polite">
+                    <LoaderCircle className="animate-spin text-teal-700" size={17} />
+                    Checking whether a profile is available…
+                </div>
             ) : error ? (
-                <p className="mt-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Profile status is unavailable. Review your profile before generating a QR.</p>
-            ) : readyForQr ? (
-                <div className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                    <p className="font-medium text-emerald-950">Your emergency details are saved.</p>
-                    <p className="mt-1 text-sm text-emerald-800">Generate or refresh your QR code when you need a current public emergency link.</p>
+                <div role="alert" className="mt-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                    <AlertTriangle className="mt-0.5 shrink-0" size={18} />
+                    <p>Profile status is unavailable, so QR readiness cannot be confirmed. Open your Health Profile to review it.</p>
+                </div>
+            ) : hasSavedProfile ? (
+                <div className="mt-5 rounded-xl border border-teal-100 bg-teal-50/70 p-4">
+                    <p className="font-medium text-teal-950">A Health Profile is saved.</p>
+                    <p className="mt-1 text-sm leading-5 text-teal-900">This dashboard does not check whether a QR is already active. Open QR management to view, generate, or refresh one.</p>
                 </div>
             ) : (
-                <div className="mt-6 rounded-xl border border-amber-100 bg-amber-50 p-4">
-                    <p className="font-medium text-amber-950">Complete your health profile first.</p>
-                    <p className="mt-1 text-sm text-amber-800">QR generation requires a saved patient health profile.</p>
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                    <p className="font-medium text-amber-950">No saved Health Profile was found.</p>
+                    <p className="mt-1 text-sm leading-5 text-amber-900">Add the information you know before creating an emergency QR. Blank details remain unknown, not negative.</p>
                 </div>
             )}
 
-            <button
-                type="button"
-                onClick={() => navigate(readyForQr ? "/emergency/qr" : "/patient/profile")}
-                className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:text-teal-950"
+            <Link
+                to={hasSavedProfile && !loading && !error ? "/emergency/qr" : "/patient/profile"}
+                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-teal-800 transition hover:bg-teal-50 hover:text-teal-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
-                {readyForQr ? "Open Emergency QR" : "Complete health profile"}
+                {hasSavedProfile && !loading && !error ? "Open QR management" : "View or create Health Profile"}
                 <ArrowRight className="h-4 w-4" />
-            </button>
+            </Link>
         </section>
     );
 };

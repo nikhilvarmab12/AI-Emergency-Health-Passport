@@ -30,6 +30,9 @@ public class PatientHealthProfile {
 
     private String bloodGroup;
 
+    @Column(name = "blood_group_source_document_id")
+    private Long bloodGroupSourceDocumentId;
+
     private Double heightCm;
 
     private Double weightKg;

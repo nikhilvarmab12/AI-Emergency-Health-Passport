@@ -23,8 +23,8 @@ public class EmergencyAccessToken {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
-    @Column(nullable = false, unique = true, length = 128)
-    private String token;
+    @Column(name = "token", nullable = false, unique = true, length = 128)
+    private String tokenHash;
 
     @Builder.Default
     @Column(nullable = false)

@@ -21,15 +21,13 @@ const EmergencyRiskAnalysis = () => {
 
             setAnalysis(response);
 
-            toast.success(
-                "Emergency risk analysis generated successfully."
-            );
+            toast.success("Rule-based information review generated.");
 
         } catch (error) {
 
             const message =
                 error?.response?.data?.message ||
-                "Unable to generate emergency risk analysis.";
+                "Unable to generate the health information review.";
 
             toast.error(message);
 
@@ -39,48 +37,6 @@ const EmergencyRiskAnalysis = () => {
 
         }
     };
-
-    const getRiskStyle = (riskLevel) => {
-
-        switch (riskLevel) {
-
-            case "HIGH":
-                return {
-                    badge:
-                        "bg-red-100 text-red-700 border-red-200",
-                    score:
-                        "text-red-600",
-                };
-
-            case "MODERATE":
-                return {
-                    badge:
-                        "bg-yellow-100 text-yellow-700 border-yellow-200",
-                    score:
-                        "text-yellow-600",
-                };
-
-            case "LOW":
-                return {
-                    badge:
-                        "bg-green-100 text-green-700 border-green-200",
-                    score:
-                        "text-green-600",
-                };
-
-            default:
-                return {
-                    badge:
-                        "bg-gray-100 text-gray-700 border-gray-200",
-                    score:
-                        "text-gray-600",
-                };
-        }
-    };
-
-    const riskStyle = analysis
-        ? getRiskStyle(analysis.riskLevel)
-        : null;
 
     return (
         <div className="min-h-screen bg-gray-50">
@@ -101,24 +57,14 @@ const EmergencyRiskAnalysis = () => {
                         </button>
 
                         <h1 className="text-2xl font-bold">
-                            AI Emergency Risk Analysis
+                            Emergency Health Information Review
                         </h1>
 
                         <p className="text-gray-500 mt-1">
-                            AI-assisted analysis of critical health factors
+                            Rule-based overview of recorded information and missing details
                         </p>
 
                     </div>
-
-                    {analysis && (
-
-                        <div
-                            className={`px-4 py-2 rounded-full border font-semibold ${riskStyle.badge}`}
-                        >
-                            {analysis.riskLevel} RISK
-                        </div>
-
-                    )}
 
                 </div>
 
@@ -134,18 +80,15 @@ const EmergencyRiskAnalysis = () => {
                         <div className="max-w-2xl">
 
                             <p className="text-sm font-semibold text-purple-600 mb-3">
-                                AI-POWERED DECISION SUPPORT
+                                RULE-BASED INFORMATION REVIEW
                             </p>
 
                             <h2 className="text-3xl font-bold">
-                                Analyze your emergency health risks
+                                Review emergency health information
                             </h2>
 
                             <p className="text-gray-600 mt-4 leading-7">
-                                The system analyzes your available health
-                                profile to identify important medical factors,
-                                estimate an emergency risk level, and generate
-                                recommendations for healthcare professionals.
+                                Review information from your health profile and patient-entered or patient-approved records. Missing information is shown separately and is not treated as a negative finding. This review does not assign risk, severity, or triage classifications.
                             </p>
 
                             <button
@@ -155,8 +98,8 @@ const EmergencyRiskAnalysis = () => {
                                 className="mt-6 px-6 py-3 rounded-xl bg-purple-600 text-white font-semibold hover:bg-purple-700 disabled:opacity-50"
                             >
                                 {loading
-                                    ? "Analyzing Health Profile..."
-                                    : "Generate AI Risk Analysis"}
+                                    ? "Preparing information review..."
+                                    : "Generate information review"}
                             </button>
 
                         </div>
@@ -186,24 +129,7 @@ const EmergencyRiskAnalysis = () => {
                                     </h2>
 
                                     <p className="text-gray-600 mt-2">
-                                        AI-assisted emergency health assessment
-                                    </p>
-
-                                </div>
-
-                                <div className="text-left md:text-right">
-
-                                    <p className="text-sm text-gray-500">
-                                        Emergency Risk Score
-                                    </p>
-
-                                    <p
-                                        className={`text-5xl font-bold mt-1 ${riskStyle.score}`}
-                                    >
-                                        {analysis.riskScore}
-                                        <span className="text-xl text-gray-400">
-                                            /100
-                                        </span>
+                                        Automated rule-based organization; not a clinical assessment or triage decision
                                     </p>
 
                                 </div>
@@ -212,15 +138,15 @@ const EmergencyRiskAnalysis = () => {
 
                         </div>
 
-                        {/* AI Assessment */}
+                        {/* Rule-based overview */}
                         <div className="bg-white rounded-2xl border p-6">
 
                             <p className="text-sm font-semibold text-purple-600 mb-2">
-                                AI ASSESSMENT
+                                RULE-BASED OVERVIEW
                             </p>
 
                             <h2 className="text-xl font-bold mb-3">
-                                Emergency Assessment
+                                What is documented
                             </h2>
 
                             <p className="text-gray-700 leading-7">
@@ -231,11 +157,11 @@ const EmergencyRiskAnalysis = () => {
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-                            {/* Critical Factors */}
+                            {/* Recorded information */}
                             <div className="bg-white rounded-2xl border p-6">
 
                                 <h2 className="text-xl font-bold mb-5">
-                                    Critical Factors Detected
+                                    Recorded Health Information
                                 </h2>
 
                                 {analysis.criticalFactors?.length > 0 ? (
@@ -262,8 +188,38 @@ const EmergencyRiskAnalysis = () => {
                                 ) : (
 
                                     <p className="text-gray-500">
-                                        No critical factors were identified
-                                        from the available health profile.
+                                        No supported health information is documented; this does not confirm its absence.
+                                    </p>
+
+                                )}
+
+                            </div>
+
+                            <div className="bg-white rounded-2xl border border-amber-200 p-6">
+
+                                <h2 className="text-xl font-bold mb-5">
+                                    Information Not Documented
+                                </h2>
+
+                                {analysis.informationGaps?.length > 0 ? (
+
+                                    <div className="space-y-3">
+                                        {analysis.informationGaps.map((gap, index) => (
+                                            <div
+                                                key={index}
+                                                className="border border-amber-200 rounded-xl p-4 bg-amber-50"
+                                            >
+                                                <p className="font-medium text-amber-950">
+                                                    {gap}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                ) : (
+
+                                    <p className="text-gray-600">
+                                        No information gaps were identified in the reviewed fields. This does not confirm the information is complete or clinically assessed.
                                     </p>
 
                                 )}
@@ -274,7 +230,7 @@ const EmergencyRiskAnalysis = () => {
                             <div className="bg-white rounded-2xl border p-6">
 
                                 <h2 className="text-xl font-bold mb-5">
-                                    Recommended Emergency Actions
+                                    Information Checks
                                 </h2>
 
                                 <div className="space-y-3">
@@ -310,7 +266,7 @@ const EmergencyRiskAnalysis = () => {
                         <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-5">
 
                             <h3 className="font-semibold mb-2">
-                                Important Disclaimer
+                                Important Information
                             </h3>
 
                             <p className="text-sm text-gray-700 leading-6">
@@ -328,9 +284,7 @@ const EmergencyRiskAnalysis = () => {
                                 disabled={loading}
                                 className="px-5 py-3 rounded-xl bg-purple-600 text-white font-semibold hover:bg-purple-700 disabled:opacity-50"
                             >
-                                {loading
-                                    ? "Refreshing..."
-                                    : "Refresh Analysis"}
+                                {loading ? "Refreshing..." : "Refresh review"}
                             </button>
 
                             <button

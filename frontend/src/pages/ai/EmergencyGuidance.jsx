@@ -21,15 +21,13 @@ const EmergencyGuidance = () => {
 
             setGuidance(response);
 
-            toast.success(
-                "AI emergency guidance generated successfully."
-            );
+            toast.success("Rule-based emergency information generated.");
 
         } catch (error) {
 
             const message =
                 error?.response?.data?.message ||
-                "Unable to generate emergency guidance.";
+                "Unable to generate emergency information.";
 
             toast.error(message);
 
@@ -37,24 +35,6 @@ const EmergencyGuidance = () => {
 
             setLoading(false);
 
-        }
-    };
-
-    const getPriorityStyle = (priority) => {
-
-        switch (priority) {
-
-            case "HIGH":
-                return "bg-red-100 text-red-700 border-red-200";
-
-            case "MODERATE":
-                return "bg-yellow-100 text-yellow-700 border-yellow-200";
-
-            case "LOW":
-                return "bg-green-100 text-green-700 border-green-200";
-
-            default:
-                return "bg-gray-100 text-gray-700 border-gray-200";
         }
     };
 
@@ -79,27 +59,14 @@ const EmergencyGuidance = () => {
                         </button>
 
                         <h1 className="text-2xl font-bold">
-                            AI Emergency Guidance
+                            Emergency Information
                         </h1>
 
                         <p className="text-gray-500 mt-1">
-                            AI-assisted emergency precautions and
-                            decision-support guidance
+                            Rule-based organization of recorded health information
                         </p>
 
                     </div>
-
-                    {guidance && (
-
-                        <div
-                            className={`px-4 py-2 rounded-full border font-semibold whitespace-nowrap ${getPriorityStyle(
-                                guidance.emergencyPriority
-                            )}`}
-                        >
-                            {guidance.emergencyPriority} PRIORITY
-                        </div>
-
-                    )}
 
                 </div>
 
@@ -113,19 +80,15 @@ const EmergencyGuidance = () => {
                     <div className="bg-white rounded-2xl border p-8">
 
                         <p className="text-sm font-semibold text-blue-600 mb-3">
-                            EMERGENCY DECISION SUPPORT
+                            RULE-BASED INFORMATION REVIEW
                         </p>
 
                         <h2 className="text-3xl font-bold">
-                            Generate Emergency Guidance
+                            Generate Emergency Information
                         </h2>
 
                         <p className="text-gray-600 mt-4 max-w-3xl leading-7">
-                            The system analyzes the available health
-                            profile and organizes important precautions,
-                            allergy warnings, condition considerations,
-                            medication information, and emergency
-                            priority actions.
+                        This page organizes available health-profile information and patient-entered or patient-approved records. Missing information is not treated as a negative finding. It is not a diagnosis, clinical assessment, or triage decision.
                         </p>
 
                         <button
@@ -135,8 +98,8 @@ const EmergencyGuidance = () => {
                             className="mt-6 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50"
                         >
                             {loading
-                                ? "Generating Guidance..."
-                                : "Generate AI Emergency Guidance"}
+                            ? "Generating information..."
+                            : "Generate emergency information"}
                         </button>
 
                     </div>
@@ -165,21 +128,21 @@ const EmergencyGuidance = () => {
 
                         </div>
 
-                        {/* Immediate Precautions */}
+                        {/* Information requiring attention */}
                         <GuidanceSection
-                            title="Immediate Precautions"
-                            subtitle="Important factors to review during emergency assessment"
+                            title="Information Requiring Attention"
+                            subtitle="Important recorded or missing information to review"
                             items={guidance.immediatePrecautions}
-                            emptyMessage="No immediate precautions identified."
+                            emptyMessage="No specific information checks identified."
                         />
 
-                        {/* Medical Warnings Grid */}
+                        {/* Medical information grid */}
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                             <GuidanceSection
-                                title="Allergy Warnings"
+                                title="Allergy Information"
                                 items={guidance.allergyWarnings}
-                                emptyMessage="No recorded allergy warnings."
+                                emptyMessage="Allergy information is not documented; absence is not confirmed."
                             />
 
                             <GuidanceSection
@@ -189,9 +152,9 @@ const EmergencyGuidance = () => {
                             />
 
                             <GuidanceSection
-                                title="Medication Warnings"
+                                title="Medication Information"
                                 items={guidance.medicationWarnings}
-                                emptyMessage="No current medication warnings."
+                                emptyMessage="No current medication information."
                             />
 
                             <GuidanceSection
@@ -202,16 +165,15 @@ const EmergencyGuidance = () => {
 
                         </div>
 
-                        {/* Priority Actions */}
+                        {/* Information Checks */}
                         <div className="bg-white rounded-2xl border p-6">
 
                             <h2 className="text-xl font-bold mb-2">
-                                Priority Actions
+                                Information Checks
                             </h2>
 
                             <p className="text-gray-500 mb-5">
-                                Recommended information checks and
-                                precautions for emergency care.
+                                Neutral checks for completeness and information verification.
                             </p>
 
                             <div className="space-y-3">
@@ -245,7 +207,7 @@ const EmergencyGuidance = () => {
                         <div className="border border-yellow-200 bg-yellow-50 rounded-2xl p-5">
 
                             <h3 className="font-semibold mb-2">
-                                Important Medical Disclaimer
+                                Important Information Disclaimer
                             </h3>
 
                             <p className="text-sm text-gray-700 leading-6">

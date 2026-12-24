@@ -20,11 +20,14 @@ public class PatientProfileResponse {
 
     private String email;
 
+    private String phoneNumber;
+
     private LocalDate dateOfBirth;
 
     private String gender;
 
     private String bloodGroup;
+    private Long bloodGroupSourceDocumentId;
 
     private Double heightCm;
 

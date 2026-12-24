@@ -19,6 +19,8 @@ public class AiHealthSummaryResponse {
 
     private String bloodGroup;
 
+    /** Retained for API compatibility; this output assigns no priority or severity. */
+    @Deprecated
     private String emergencyPriority;
 
     private String summary;

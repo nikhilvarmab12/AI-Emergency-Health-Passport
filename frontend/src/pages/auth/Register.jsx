@@ -15,7 +15,6 @@ const Register = () => {
         email: "",
         password: "",
         phoneNumber: "",
-        role: "PATIENT",
     });
 
     const [loading, setLoading] = useState(false);
@@ -55,7 +54,12 @@ const Register = () => {
         setLoading(true);
 
         try {
-            const response = await authService.register(formData);
+            const response = await authService.register({
+                fullName: formData.fullName,
+                email: formData.email,
+                password: formData.password,
+                phoneNumber: formData.phoneNumber,
+            });
 
             toast.success(
                 response?.message ||
@@ -94,7 +98,7 @@ const Register = () => {
                         Create your health passport
                     </h1>
                     <p className="mt-2 text-sm text-slate-600">
-                        Register to set up your Emergency Health Passport
+                        Create a patient account to set up your Emergency Health Passport
                     </p>
                 </div>
 
@@ -186,26 +190,6 @@ const Register = () => {
                                 minLength={8}
                                 disabled={loading}
                             />
-                        </div>
-
-                        <div>
-                            <label
-                                htmlFor="role"
-                                className="block text-sm font-medium text-slate-700"
-                            >
-                                Account type
-                            </label>
-                            <select
-                                id="role"
-                                name="role"
-                                value={formData.role}
-                                onChange={handleChange}
-                                className={inputClass}
-                                disabled={loading}
-                            >
-                                <option value="PATIENT">Patient</option>
-                                <option value="DOCTOR">Doctor</option>
-                            </select>
                         </div>
 
                         <button
